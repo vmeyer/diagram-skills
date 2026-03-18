@@ -46,8 +46,11 @@ Every diagram is ONE self-contained HTML file:
 /* Always start with these defaults — pull actual values from color-palette.md */
 body {
   background: <canvas background from palette>;
-  font-family: 'Caveat', cursive;
+  font-family: 'Inter', 'Segoe UI', sans-serif;
   color: <title text color from palette>;
+}
+code, pre, .mono {
+  font-family: 'Cascadia Code', 'Fira Code', monospace;
 }
 ```
 
@@ -198,7 +201,7 @@ uv run playwright install chromium
 ### Technical
 4. **Single file**: Self-contained HTML, no external dependencies (except Google Fonts)?
 5. **Palette colors**: All colors from shared `color-palette.md`?
-6. **Font**: Caveat (hand-drawn) as default?
+6. **Font**: Inter/sans-serif for text, Cascadia Code/monospace for code?
 7. **Responsive**: Flexbox/Grid based, not absolute positioning?
 
 ### Visual Validation
