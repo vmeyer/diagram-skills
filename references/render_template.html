@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <style>
     * { margin: 0; padding: 0; box-sizing: border-box; }
-    body { background: #ffffff; overflow: hidden; }
+    body { background: #1e1e1e; overflow: hidden; }
     #root { display: inline-block; }
     #root svg { display: block; }
   </style>
@@ -23,7 +23,7 @@
         const files = data.files || {};
 
         // Force white background in appState
-        appState.viewBackgroundColor = appState.viewBackgroundColor || "#ffffff";
+        appState.viewBackgroundColor = appState.viewBackgroundColor || "#1e1e1e";
         appState.exportWithDarkMode = false;
 
         const svg = await exportToSvg({
@@ -31,6 +31,7 @@
           appState: {
             ...appState,
             exportBackground: true,
+          exportPadding: 150,
           },
           files: files,
         });

@@ -102,7 +102,7 @@ def render(
     # Compute viewport size from element bounding box
     elements = [e for e in data["elements"] if not e.get("isDeleted")]
     min_x, min_y, max_x, max_y = compute_bounding_box(elements)
-    padding = 80
+    padding = 160
     diagram_w = max_x - min_x + padding * 2
     diagram_h = max_y - min_y + padding * 2
 
