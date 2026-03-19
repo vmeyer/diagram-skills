@@ -2,6 +2,8 @@
 __pycache__/
 *.pyc
 .venv/
+pyproject.toml
+uv.lock
 
 # Playwright
 .playwright-mcp/
