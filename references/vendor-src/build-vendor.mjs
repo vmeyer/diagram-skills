@@ -30,12 +30,21 @@ await build({
 // Neutralize it so the artifact has zero embedded external-host references,
 // with no risk of an accidental network fallback if EXCALIDRAW_ASSET_PATH is
 // ever left unset.
+//
+// IMPORTANT: the replacement MUST be a valid hierarchical ("can-be-a-base")
+// URL. ExcalidrawFontFace.createUrls builds `new URL(relativeFontPath,
+// ASSETS_FALLBACK_URL)` EAGERLY for every font at registration time — this
+// runs unconditionally on module init, before EXCALIDRAW_ASSET_PATH is even
+// consulted. An opaque/cannot-be-a-base URL (e.g. `about:blank#...`) makes
+// that `new URL(...)` throw a TypeError, which crashes exportToSvg entirely.
+// `file:///...` is a valid hierarchical base that still contains none of
+// esm.sh/unpkg/jsdelivr/cdn/http(s), and — if it were ever actually reached —
+// fails closed (a file:// fetch from a browser page is refused) rather than
+// making a network request.
+const FALLBACK_BASE = "file:///excalidraw-offline-no-cdn/";
 {
   const src = await readFile(bundleOut, "utf8");
-  const patched = src.replaceAll(
-    "https://esm.sh/",
-    "about:blank#offline-render-no-cdn-fallback/",
-  );
+  const patched = src.replaceAll("https://esm.sh/", FALLBACK_BASE);
   if (patched === src) {
     throw new Error(
       "Expected to find and neutralize the esm.sh fallback URL in the bundle; " +
@@ -43,6 +52,23 @@ await build({
     );
   }
   await writeFile(bundleOut, patched);
+}
+
+// Self-test: assert the neutralized fallback base is actually a valid,
+// resolvable URL base, so a future edit of FALLBACK_BASE (or a change in how
+// Excalidraw builds the fallback URL) can never again ship a cannot-be-a-base
+// URL undetected. This is exactly the class of bug found in review round 2.
+{
+  const probeBase = `${FALLBACK_BASE}@excalidraw/excalidraw@0.18.1/dist/prod/`;
+  try {
+    // eslint-disable-next-line no-new
+    new URL("fonts/probe.woff2", probeBase);
+  } catch (err) {
+    throw new Error(
+      `FALLBACK_BASE produces a cannot-be-a-base URL (new URL('fonts/probe.woff2', '${probeBase}') threw: ${err.message}). ` +
+        "This would crash exportToSvg at module init — pick a valid hierarchical URL for FALLBACK_BASE.",
+    );
+  }
 }
 
 // Excalidraw 0.18 loads fonts at export time via window.EXCALIDRAW_ASSET_PATH
