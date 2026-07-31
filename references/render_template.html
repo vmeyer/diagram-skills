@@ -14,7 +14,10 @@
 
   <script>
     // Excalidraw fetches fonts at export time from window.EXCALIDRAW_ASSET_PATH.
-    // Point it at the locally vendored assets (resolves to a file:// URL).
+    // Point it at the locally vendored assets. The page is served over a
+    // loopback HTTP server (see render_excalidraw.py), so document.baseURI
+    // is http://127.0.0.1:<port>/render_template.html and this resolves to
+    // a loopback http:// URL that fetch() can load (fetch() refuses file://).
     window.EXCALIDRAW_ASSET_PATH = new URL("./vendor/excalidraw-assets/", document.baseURI).href;
   </script>
   <script type="module">
