@@ -13,8 +13,11 @@ First-time setup:
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import sys
+import threading
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 
@@ -120,56 +123,65 @@ def render(
         print(f"ERROR: Template not found at {template_path}", file=sys.stderr)
         sys.exit(1)
 
-    template_url = template_path.as_uri()
+    # Serve references/ over a loopback HTTP server so the template's
+    # <script type="module"> import and its fetch()-based font loading both
+    # get an http:// origin. fetch() unconditionally refuses file:// URLs
+    # (a Blink/WHATWG restriction, not a CORS issue that can be worked
+    # around), so vendored fonts can never load if the page is opened via
+    # a file:// URL.
+    handler = functools.partial(SimpleHTTPRequestHandler, directory=str(template_path.parent))
+    httpd = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    port = httpd.server_address[1]
+    server_thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    server_thread.start()
 
-    with sync_playwright() as p:
-        try:
-            # --allow-file-access-from-files is required because the template
-            # is loaded over file:// and its <script type="module"> imports the
-            # vendored bundle from a file:// URL too; Chromium otherwise treats
-            # the page origin as opaque ("null") and blocks the module fetch
-            # with a CORS error, so window.__moduleReady never gets set.
-            browser = p.chromium.launch(headless=True, args=["--allow-file-access-from-files"])
-        except Exception as e:
-            if "Executable doesn't exist" in str(e) or "browserType.launch" in str(e):
-                print("ERROR: Chromium not installed for Playwright.", file=sys.stderr)
-                print("Run: cd <plugin-root>/references && uv run playwright install chromium", file=sys.stderr)
+    try:
+        with sync_playwright() as p:
+            try:
+                browser = p.chromium.launch(headless=True)
+            except Exception as e:
+                if "Executable doesn't exist" in str(e) or "browserType.launch" in str(e):
+                    print("ERROR: Chromium not installed for Playwright.", file=sys.stderr)
+                    print("Run: cd <plugin-root>/references && uv run playwright install chromium", file=sys.stderr)
+                    sys.exit(1)
+                raise
+
+            page = browser.new_page(
+                viewport={"width": vp_width, "height": vp_height},
+                device_scale_factor=scale,
+            )
+
+            # Load the template over loopback HTTP (not file://)
+            page.goto(f"http://127.0.0.1:{port}/{template_path.name}")
+
+            # Wait for the ES module to load (imports the vendored local bundle)
+            page.wait_for_function("window.__moduleReady === true", timeout=30000)
+
+            # Inject the diagram data and render
+            json_str = json.dumps(data)
+            result = page.evaluate(f"window.renderDiagram({json_str})")
+
+            if not result or not result.get("success"):
+                error_msg = result.get("error", "Unknown render error") if result else "renderDiagram returned null"
+                print(f"ERROR: Render failed: {error_msg}", file=sys.stderr)
+                browser.close()
                 sys.exit(1)
-            raise
 
-        page = browser.new_page(
-            viewport={"width": vp_width, "height": vp_height},
-            device_scale_factor=scale,
-        )
+            # Wait for render completion signal
+            page.wait_for_function("window.__renderComplete === true", timeout=15000)
 
-        # Load the template
-        page.goto(template_url)
+            # Screenshot the SVG element
+            svg_el = page.query_selector("#root svg")
+            if svg_el is None:
+                print("ERROR: No SVG element found after render.", file=sys.stderr)
+                browser.close()
+                sys.exit(1)
 
-        # Wait for the ES module to load (imports the vendored local bundle)
-        page.wait_for_function("window.__moduleReady === true", timeout=30000)
-
-        # Inject the diagram data and render
-        json_str = json.dumps(data)
-        result = page.evaluate(f"window.renderDiagram({json_str})")
-
-        if not result or not result.get("success"):
-            error_msg = result.get("error", "Unknown render error") if result else "renderDiagram returned null"
-            print(f"ERROR: Render failed: {error_msg}", file=sys.stderr)
+            svg_el.screenshot(path=str(output_path))
             browser.close()
-            sys.exit(1)
-
-        # Wait for render completion signal
-        page.wait_for_function("window.__renderComplete === true", timeout=15000)
-
-        # Screenshot the SVG element
-        svg_el = page.query_selector("#root svg")
-        if svg_el is None:
-            print("ERROR: No SVG element found after render.", file=sys.stderr)
-            browser.close()
-            sys.exit(1)
-
-        svg_el.screenshot(path=str(output_path))
-        browser.close()
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
 
     return output_path
 
