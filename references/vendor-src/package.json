@@ -1,0 +1,9 @@
+{
+  "name": "excalidraw-vendor-build",
+  "private": true,
+  "type": "module",
+  "devDependencies": {
+    "@excalidraw/excalidraw": "0.18.1",
+    "esbuild": "0.28.1"
+  }
+}
