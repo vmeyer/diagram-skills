@@ -1,8 +1,8 @@
 // Regenerates ../vendor/excalidraw.bundle.mjs and ../vendor/excalidraw-assets/.
 // Run: cd references/vendor-src && npm install && node build-vendor.mjs
 import { build } from "esbuild";
-import { cp, rm, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { dirname, resolve } from "node:path";
+import { cp, rm, mkdir, readdir, readFile, writeFile, stat } from "node:fs/promises";
+import { dirname, resolve, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -47,10 +47,68 @@ await build({
 
 // Excalidraw 0.18 loads fonts at export time via window.EXCALIDRAW_ASSET_PATH
 // (runtime fetch, not static import), so also vendor the shipped font assets.
-const pkgDist = resolve(here, "node_modules/@excalidraw/excalidraw/dist");
-// Locate the fonts directory the package ships (path confirmed in Step 4).
+//
+// IMPORTANT: only copy the *data* Excalidraw fetches relative to
+// EXCALIDRAW_ASSET_PATH — fonts/ (required), plus locales/ and data/ if the
+// installed version ships them. Do NOT copy the top-level library code files
+// (index.js, index.css, chunk-*.js, *.map): those are already inlined into
+// excalidraw.bundle.mjs above, are never fetched via the asset path, and (as
+// discovered in review) one of them — chunk-K2UTITRG.js — carries the same
+// literal esm.sh fallback URL string that we neutralize in the bundle. Copying
+// only the data subdirectories avoids shipping that string a second time and
+// keeps the committed assets to just what's actually requested at render time.
+const pkgDistProd = resolve(here, "node_modules/@excalidraw/excalidraw/dist/prod");
 await rm(assetsOut, { recursive: true, force: true });
 await mkdir(assetsOut, { recursive: true });
-await cp(resolve(pkgDist, "prod"), assetsOut, { recursive: true });
+
+const dataSubdirs = ["fonts", "locales", "data"];
+let copiedAny = false;
+for (const sub of dataSubdirs) {
+  const src = resolve(pkgDistProd, sub);
+  const exists = await stat(src).then((s) => s.isDirectory()).catch(() => false);
+  if (!exists) {
+    if (sub === "fonts") {
+      throw new Error(`Expected ${src} to exist (fonts are required) — re-check the dist layout.`);
+    }
+    continue;
+  }
+  await cp(src, resolve(assetsOut, sub), { recursive: true });
+  copiedAny = true;
+}
+if (!copiedAny) {
+  throw new Error("No asset subdirectories were copied — re-check dist/prod layout.");
+}
+
+// Mechanical guard: after the bundle patch and asset copy, scan the ENTIRE
+// ../vendor/ tree (bundle + all copied assets) for any remaining external-host
+// URL. Fail the build loudly if one is found, instead of relying solely on the
+// single bundle-string replace above — this catches the same class of issue
+// (a library file with a hardcoded CDN URL) wherever it might reappear,
+// including in files this script doesn't explicitly know about yet.
+const EXTERNAL_URL_RE = /https?:\/\/(esm\.sh|unpkg|jsdelivr|cdn)/i;
+async function walk(dir) {
+  const entries = await readdir(dir, { withFileTypes: true });
+  const files = [];
+  for (const entry of entries) {
+    const full = resolve(dir, entry.name);
+    if (entry.isDirectory()) files.push(...(await walk(full)));
+    else files.push(full);
+  }
+  return files;
+}
+const allFiles = await walk(outDir);
+const offenders = [];
+for (const file of allFiles) {
+  // Only inspect text-ish files; skip binary assets (fonts) for speed/safety.
+  if (/\.(woff2?|ttf|png|jpg|jpeg|gif)$/i.test(file)) continue;
+  const contents = await readFile(file, "utf8").catch(() => "");
+  if (EXTERNAL_URL_RE.test(contents)) offenders.push(relative(outDir, file));
+}
+if (offenders.length > 0) {
+  throw new Error(
+    `Found external-host URL references in committed vendor files, build aborted:\n` +
+      offenders.map((f) => `  - ${f}`).join("\n"),
+  );
+}
 
 console.log("Vendored:", await readdir(outDir));
