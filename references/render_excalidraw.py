@@ -124,7 +124,12 @@ def render(
 
     with sync_playwright() as p:
         try:
-            browser = p.chromium.launch(headless=True)
+            # --allow-file-access-from-files is required because the template
+            # is loaded over file:// and its <script type="module"> imports the
+            # vendored bundle from a file:// URL too; Chromium otherwise treats
+            # the page origin as opaque ("null") and blocks the module fetch
+            # with a CORS error, so window.__moduleReady never gets set.
+            browser = p.chromium.launch(headless=True, args=["--allow-file-access-from-files"])
         except Exception as e:
             if "Executable doesn't exist" in str(e) or "browserType.launch" in str(e):
                 print("ERROR: Chromium not installed for Playwright.", file=sys.stderr)
@@ -140,7 +145,7 @@ def render(
         # Load the template
         page.goto(template_url)
 
-        # Wait for the ES module to load (imports from esm.sh)
+        # Wait for the ES module to load (imports the vendored local bundle)
         page.wait_for_function("window.__moduleReady === true", timeout=30000)
 
         # Inject the diagram data and render
