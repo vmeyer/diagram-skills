@@ -45,6 +45,10 @@ uv sync
 uv run playwright install chromium
 ```
 
+The Excalidraw renderer is fully local: `references/vendor/excalidraw.bundle.mjs`
+and `references/vendor/excalidraw-assets/` are vendored, so no esm.sh/CDN request
+is made at render time. See `references/vendor/README.md` to regenerate them.
+
 ## Customization
 
 All colors and brand styles live in a single file: `references/color-palette.md`. Edit it to match your brand — every diagram will follow your palette.

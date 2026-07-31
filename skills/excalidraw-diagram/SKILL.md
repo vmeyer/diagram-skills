@@ -512,6 +512,10 @@ The loop is done when:
 - You'd be comfortable showing it to someone without caveats
 
 ### First-Time Setup
+> In the Copilot Sandbox this is already provisioned — Chromium and the Python
+> deps are baked into the image and Excalidraw is vendored, so rendering works
+> with no setup and no network. The steps below are only for standalone use.
+
 If the render script hasn't been set up yet:
 ```bash
 cd <plugin-root>/references

@@ -12,8 +12,13 @@
 <body>
   <div id="root"></div>
 
+  <script>
+    // Excalidraw fetches fonts at export time from window.EXCALIDRAW_ASSET_PATH.
+    // Point it at the locally vendored assets (resolves to a file:// URL).
+    window.EXCALIDRAW_ASSET_PATH = new URL("./vendor/excalidraw-assets/", document.baseURI).href;
+  </script>
   <script type="module">
-    import { exportToSvg } from "https://esm.sh/@excalidraw/excalidraw?bundle";
+    import { exportToSvg } from "./vendor/excalidraw.bundle.mjs";
 
     window.renderDiagram = async function(jsonData) {
       try {
