@@ -16,18 +16,12 @@ Generate standalone `.html` diagram files with clean CSS layouts. Best for text-
 
 ## Installation
 
-### As a Claude Code Plugin
-
-```bash
-claude plugin add /path/to/diagram-skills
+```
+/plugin marketplace add vmeyer/claude-plugins
+/plugin install diagram-skills@vmeyer-plugins
 ```
 
-Or clone and add directly:
-
-```bash
-git clone https://github.com/coleam00/excalidraw-diagram-skill.git diagram-skills
-claude plugin add ./diagram-skills
-```
+For local development, load the repo directly: `claude --plugin-dir ./diagram-skills`.
 
 ## Setup
 
